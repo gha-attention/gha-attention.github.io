@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>When Shorter Is Better: Very Short Sliding Windows in Gated Hybrid Attention</title>
+  <meta name="description" content="A 32-token window beats a 1024-token window, and beats full global attention.">
+  <meta name="author" content="Shangwen Sun, Alfredo Canziani, Yann LeCun, Zhuang Liu, Jiachen Zhu">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="When Shorter Is Better: Very Short Sliding Windows in Gated Hybrid Attention">
+  <meta property="og:description" content="A 32-token window beats a 1024-token window, and beats full global attention.">
+  <meta property="og:url" content="https://gha-attention.github.io/">
+  <meta property="og:image" content="https://gha-attention.github.io/images/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+  <header class="title-block">
+    <h1>When Shorter Is Better</h1>
+    <p class="subtitle">Very Short Sliding Windows in Gated Hybrid Attention</p>
+    <p class="authors">
+      <span class="author">Shangwen Sun<sup>1,2</sup></span>
+      <span class="author">Alfredo Canziani<sup>1</sup></span>
+      <span class="author">Yann LeCun<sup>1,3</sup></span>
+      <span class="author">Zhuang Liu<sup>4</sup></span>
+      <span class="author">Jiachen Zhu<sup>2</sup></span>
+    </p>
+    <div class="affiliations">
+      <span class="affiliation"><sup>1</sup><img src="images/logos/nyu.png" alt="New York University" width="201" height="36"></span>
+      <span class="affiliation"><sup>2</sup><img src="images/logos/skild-ai.png" alt="Skild AI" width="155" height="36"></span>
+      <span class="affiliation"><sup>3</sup><img src="images/logos/ami.png" alt="AMI Labs" width="109" height="36"></span>
+      <span class="affiliation"><sup>4</sup><img src="images/logos/princeton.png" alt="Princeton University" width="127" height="36"></span>
+    </div>
+    <nav class="links" aria-label="Paper links">
+      <a class="button soon" aria-disabled="true">Paper (to be released)</a>
+      <a class="button soon" aria-disabled="true">Code (coming soon)</a>
+    </nav>
+  </header>
+
+  <p class="idea">A <span class="hl">32-token</span> window beats a 1024-token window, and beats full global attention.</p>
+
+  <figure class="teaser">
+    <img src="images/gha-architecture.png" width="1456" height="499"
+         alt="Two attention block diagrams. (a) Full global attention: all heads feed directly into the output projection W_O. (b) Gated hybrid attention: half of the heads are global and half are sliding-window heads; all heads pass through an input-dependent gate G before W_O.">
+    <figcaption>GHA: half of the heads in each layer attend only to the last 32 tokens. Input-dependent gates (G) control how much every head writes to the residual stream.</figcaption>
+  </figure>
+
+  <section>
+    <h2>Why it works</h2>
+    <div class="columns">
+      <div>
+        <h3>Sinks are implicit gates.</h3>
+        <p>Pretrained LLMs dump attention on sink tokens, whose keys and values are nearly constant, to scale down a head’s output. The weight on the sink acts as a gate on everything else the head reads:</p>
+        <p class="eq"><span class="math display">o_t = a_{ts}\, v_s + (1 - a_{ts})\,\tilde{o}_t</span></p>
+      </div>
+      <div>
+        <h3>Short windows need explicit gates.</h3>
+        <p>A short-window head can’t see the sink, so we give every head an explicit, input-dependent gate. With the gate doing the sink’s job, the window can be tiny.</p>
+        <p class="eq"><span class="math display">O = \sigma(Z W_G) \odot A V</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Key result</h2>
+    <figure class="plot">
+      <img src="images/window-size-ppl.png" width="1111" height="851"
+           alt="Line plot of validation perplexity versus sliding-window size from 2 to 8192 tokens, with half of the heads in every layer using sliding windows. The gated curve (red) is lowest, about 14.95, at a 32-token window, well below both the ungated curve (blue) and the full global attention baselines (dashed lines, about 15.36 to 15.39). The highlighted band marks windows of 16 to 32 tokens.">
+      <figcaption>Validation perplexity of a 1B model (100B tokens) with half of the heads in each layer windowed: perplexity is lowest at w&nbsp;=&nbsp;16–32, gating helps short windows most, and both beat full global attention (dashed).</figcaption>
+    </figure>
+
+    <p class="table-intro">The result holds at scale. Llama 3 8B and Qwen3 4B variants were trained from scratch for ~400B tokens:</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col"></th>
+            <th scope="col">Global attention</th>
+            <th scope="col">Gated GHA (w=1024)</th>
+            <th scope="col" class="best">Gated GHA (w=32)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Llama 3 8B: PPL ↓</th><td>10.42</td><td>10.06</td><td class="best">9.89</td></tr>
+          <tr><th scope="row">Llama 3 8B: Avg. Acc ↑</th><td>58.3</td><td>58.8</td><td class="best">59.4</td></tr>
+          <tr><th scope="row">Qwen3 4B: PPL ↓</th><td>10.52</td><td>10.24</td><td class="best">10.09</td></tr>
+          <tr><th scope="row">Qwen3 4B: Avg. Acc ↑</th><td>56.8</td><td>56.8</td><td class="best">58.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="footnote">PPL = training perplexity after 200,000 steps. Global attention = ungated baseline. Avg. Acc = mean zero-shot accuracy over 21 metrics from 13 benchmarks.</p>
+  </section>
+
+  <section>
+    <details>
+      <summary>Read the abstract</summary>
+      <p>As modern applications demand larger models and longer contexts, global attention has become a dominant cost in both training and inference. Hybrid attention that combine sliding-window attention with global attention reduce this cost, but are typically viewed as trading quality for efficiency, with larger windows assumed to be better. In this paper, we revisit this view through the lens of recent findings on pretrained LLMs, in particular the literature on attention sinks. We find that hybrid architectures with very short sliding windows (16 or 32 tokens) outperform both the full global attention baseline and hybrids with larger windows, even though the latter are strictly more expressive. Adding conditional gating that dynamically balances head contributions further amplifies these gains. We validate both findings with ablations over head configurations, architectural variants, sequence lengths, and training budgets. Our results challenge the conventional trade-off between window size and quality, suggesting that short windows act as a beneficial inductive bias rather than a cheap approximation to global attention.</p>
+    </details>
+  </section>
+
+  <section>
+    <h2>BibTeX</h2>
+    <div class="bibtex">
+      <button type="button" id="copy-bibtex">Copy</button>
+      <pre><code id="bibtex">@misc{sun2026shorter,
+  title  = {When Shorter Is Better: Very Short Sliding Windows in Gated Hybrid Attention},
+  author = {Sun, Shangwen and Canziani, Alfredo and LeCun, Yann and Liu, Zhuang and Zhu, Jiachen},
+  year   = {2026}
+}</code></pre>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  (function () {
+    const btn = document.getElementById("copy-bibtex");
+    btn.addEventListener("click", () => {
+      const text = document.getElementById("bibtex").textContent;
+      const done = () => { btn.textContent = "Copied"; setTimeout(() => (btn.textContent = "Copy"), 1500); };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done, () => {});
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); done(); } catch (e) {}
+        ta.remove();
+      }
+    });
+  })();
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"
+        onload="document.querySelectorAll('.math').forEach(el => katex.render(el.textContent, el, { displayMode: el.classList.contains('display'), throwOnError: false }))"></script>
+</body>
+</html>
