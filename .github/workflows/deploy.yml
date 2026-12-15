@@ -28,7 +28,7 @@ jobs:
       - name: Check required files
         run: |
           for f in index.html style.css favicon.svg .nojekyll \
-                   images/gha-architecture.png images/window-size-ppl.png images/og-image.png \
+                   images/gha-architecture.png images/gha-architecture-stacked.png images/gha-results-table.png images/window-size-ppl.png images/window-size-ppl-stacked.png images/og-image.png \
                    images/logos/nyu.png images/logos/skild-ai.png images/logos/ami.png images/logos/princeton.png; do
             test -f "$f" || { echo "::error::missing $f"; exit 1; }
           done

@@ -49,9 +49,13 @@
   <p class="idea">A <span class="hl">32-token</span> window beats a 1024-token window, and beats full global attention.</p>
 
   <figure class="teaser">
-    <img src="images/gha-architecture.png" width="1456" height="499"
-         alt="Two attention block diagrams. (a) Full global attention: all heads feed directly into the output projection W_O. (b) Gated hybrid attention: half of the heads are global and half are sliding-window heads; all heads pass through an input-dependent gate G before W_O.">
-    <figcaption>GHA: half of the heads in each layer attend only to the last 32 tokens. Input-dependent gates (G) control how much every head writes to the residual stream.</figcaption>
+    <picture>
+      <source media="(max-width: 640px)" srcset="images/gha-architecture-stacked.png" width="596" height="830">
+      <img src="images/gha-architecture.png" width="1962" height="790"
+         alt="Figure 1. Left: four attention variants written as equations for the output o. (a) Full global attention: o = W_O applied to the concatenated global heads. (b) Gated global attention: the heads are multiplied elementwise by an input-dependent gate sigma(x W_g) before W_O. (c) Hybrid attention: global heads and sliding-window heads. (d) Gated hybrid attention: global and sliding-window heads with the gate. Right, (e): training perplexity and average accuracy after about 400B tokens. Llama 3 8B: baseline 10.42 / 58.3, gated 10.09 / 58.3, gated with 50% w=32 heads 9.89 / 59.4, gated with 50% w=1024 heads 10.06 / 58.8. Qwen3 4B: baseline 10.52 / 56.8, gated 10.40 / 56.6, gated w=32 10.09 / 58.0, gated w=1024 10.24 / 56.8.">
+    </picture>
+    <img class="mobile-only" src="images/gha-results-table.png" width="1288" height="780" alt="" loading="lazy">
+    <figcaption>(a–d) GHA = hybrid heads (c) + an input-dependent output gate (b): part of the heads attend only to the last w&nbsp;=&nbsp;32 tokens. (e) Training perplexity and average zero-shot accuracy after ~400B tokens: GHA with a 32-token window is best in both model families.</figcaption>
   </figure>
 
   <section>
@@ -71,39 +75,30 @@
   </section>
 
   <section>
-    <h2>Key result</h2>
+    <h2>Key results</h2>
     <figure class="plot">
-      <img src="images/window-size-ppl.png" width="1111" height="851"
-           alt="Line plot of validation perplexity versus sliding-window size from 2 to 8192 tokens, with half of the heads in every layer using sliding windows. The gated curve (red) is lowest, about 14.95, at a 32-token window, well below both the ungated curve (blue) and the full global attention baselines (dashed lines, about 15.36 to 15.39). The highlighted band marks windows of 16 to 32 tokens.">
-      <figcaption>Validation perplexity of a 1B model (100B tokens) with half of the heads in each layer windowed: perplexity is lowest at w&nbsp;=&nbsp;16–32, gating helps short windows most, and both beat full global attention (dashed).</figcaption>
+      <picture>
+        <source media="(max-width: 640px)" srcset="images/window-size-ppl-stacked.png" width="972" height="1513">
+        <img src="images/window-size-ppl.png" width="1911" height="742"
+             alt="Two line plots of validation perplexity versus sliding-window size from 2 to 8192 tokens, with and without gating. Left, head-level layout: half of the heads in every layer use sliding windows; the gated curve (red) is lowest, about 14.95, at a 32-token window, below the ungated curve (blue) and the full global attention baselines (dashed lines, about 15.36 to 15.39). Right, layer-level layout: sliding-window and global layers alternate; the gated curve is lowest, about 14.9, at a 16-token window. In both plots a highlighted band marks windows of 16 to 32 tokens.">
+      </picture>
+      <figcaption>Validation perplexity of 1B hybrids (100B tokens) with 50% SWA heads. <em>Left:</em> half of the heads in every layer use SWA. <em>Right:</em> SWA and global layers alternate. Under both layouts perplexity is lowest at w&nbsp;=&nbsp;16–32. The gate improves global attention by only 0.03 (15.39&nbsp;→&nbsp;15.36), but the head-level hybrid at w&nbsp;=&nbsp;32 by 0.30 (15.25&nbsp;→&nbsp;14.95). Dashed lines: full global attention with the same gate setting.</figcaption>
     </figure>
 
-    <p class="table-intro">The result holds at scale. Llama 3 8B and Qwen3 4B variants were trained from scratch for ~400B tokens:</p>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col"></th>
-            <th scope="col">Global attention</th>
-            <th scope="col">Gated GHA (w=1024)</th>
-            <th scope="col" class="best">Gated GHA (w=32)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Llama 3 8B: PPL ↓</th><td>10.42</td><td>10.06</td><td class="best">9.89</td></tr>
-          <tr><th scope="row">Llama 3 8B: Avg. Acc ↑</th><td>58.3</td><td>58.8</td><td class="best">59.4</td></tr>
-          <tr><th scope="row">Qwen3 4B: PPL ↓</th><td>10.52</td><td>10.24</td><td class="best">10.09</td></tr>
-          <tr><th scope="row">Qwen3 4B: Avg. Acc ↑</th><td>56.8</td><td>56.8</td><td class="best">58.0</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="footnote">PPL = training perplexity after 200,000 steps. Global attention = ungated baseline. Avg. Acc = mean zero-shot accuracy over 21 metrics from 13 benchmarks.</p>
+    <p class="findings-intro">The advantage of short windows holds beyond this setting:</p>
+    <ul class="findings">
+      <li><strong>Longer training.</strong> After 4× the budget (200,000 steps), gated GHA(32,&nbsp;50%) is still best: 13.55, vs. 13.76 for gated global attention and 13.69 for GHA(1024,&nbsp;50%).</li>
+      <li><strong>Longer context.</strong> At a 32,768-token context, its lead over global attention widens from 2.8% to 3.6% (14.84 vs. 15.39 perplexity).</li>
+      <li><strong>Larger models.</strong> On Llama 3 8B and Qwen3 4B (~400B tokens), it raises average zero-shot accuracy by 1.2 points in both families, the only configuration whose gain exceeds run-to-run variation (Figure&nbsp;1e).</li>
+      <li><strong>Existing hybrid architectures.</strong> In Gemma 3 4B, shrinking the sliding window from 1024 to 32 tokens raises average accuracy from 55.5 to 56.9. In Qwen3.5 4B, gated 32-token windows in place of the Gated DeltaNet layers match the original model (58.1 vs. 57.7).</li>
+    </ul>
+    <p class="footnote">Perplexities are validation perplexities of the 1B base model unless noted. Average accuracy is the mean zero-shot accuracy over 21 metrics; single runs vary by about 0.5.</p>
   </section>
 
   <section>
     <details>
       <summary>Read the abstract</summary>
-      <p>As modern applications demand larger models and longer contexts, global attention has become a dominant cost in both training and inference. Hybrid attention that combine sliding-window attention with global attention reduce this cost, but are typically viewed as trading quality for efficiency, with larger windows assumed to be better. In this paper, we revisit this view through the lens of recent findings on pretrained LLMs, in particular the literature on attention sinks. We find that hybrid architectures with very short sliding windows (16 or 32 tokens) outperform both the full global attention baseline and hybrids with larger windows, even though the latter are strictly more expressive. Adding conditional gating that dynamically balances head contributions further amplifies these gains. We validate both findings with ablations over head configurations, architectural variants, sequence lengths, and training budgets. Our results challenge the conventional trade-off between window size and quality, suggesting that short windows act as a beneficial inductive bias rather than a cheap approximation to global attention.</p>
+      <p>As modern applications demand larger models and longer contexts, global attention has become a dominant cost in both training and inference. Hybrid attention that combine sliding-window attention with global attention reduce this cost, but are typically viewed as trading quality for efficiency, with larger windows assumed to be better. In this paper, we revisit this view through the lens of recent findings on pretrained LLMs, in particular the literature on attention sinks. We find that hybrid architectures with very short sliding windows (16 or 32 tokens) outperform both the full global attention baseline and hybrids with larger windows, even though the latter are strictly more expressive. Adding conditional gating that dynamically balances head contributions further amplifies these gains. We validate both findings with ablations over head configurations, architectural variants, sequence lengths, and training budgets.</p>
     </details>
   </section>
 
